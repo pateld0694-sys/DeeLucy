@@ -4,10 +4,13 @@ Bed Check POC web app.
 - Reads tag → person/bed assignments from an Excel workbook (data/residents.xlsx).
 - Android app calls GET /api/tag/<uid> to look up who is assigned to a tag.
 - Android app calls POST /api/status to record Awake / Sleeping / Tossing.
-- Status updates are appended to data/status_log.csv (opens in Excel). No database.
+- Each status update is written to the person's Status / StatusTime columns in
+  residents.xlsx, and appended to data/status_log.csv as history. No database.
 
 Run:  python app.py      (listens on all interfaces, port 8000)
 """
+
+from __future__ import annotations  # allows "str | None" on the older Python 3.9 that ships with macOS
 
 import csv
 import os
@@ -72,6 +75,8 @@ def load_residents(force: bool = False) -> None:
             "room": col(row, "room"),
             "ward": col(row, "ward", "unit"),
             "notes": col(row, "notes"),
+            "status": col(row, "status").lower(),
+            "status_time": col(row, "statustime", "lastchecked"),
         }
     wb.close()
     _residents = residents
@@ -85,6 +90,57 @@ def load_latest_from_log() -> None:
     with open(LOG_PATH, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             _latest_status[normalize_uid(row["tag_uid"])] = row
+
+
+def latest_status(uid: str, person: dict):
+    """Newest of: the Status column in Excel, or an update held in memory (if Excel couldn't be written)."""
+    excel = (person.get("status") or None, person.get("status_time") or "")
+    mem = _latest_status.get(uid)
+    if mem and mem["timestamp"] >= excel[1]:
+        return mem["status"], mem["timestamp"]
+    return excel if excel[0] else (None, None)
+
+
+def write_status_to_excel(uid: str, status: str, timestamp: str) -> str | None:
+    """Writes Status/StatusTime on the person's row. Returns None on success, else an error message."""
+    global _excel_mtime
+    try:
+        wb = load_workbook(EXCEL_PATH)
+        ws = wb["Residents"] if "Residents" in wb.sheetnames else wb.worksheets[0]
+        headers = [str(c.value or "").strip().lower().replace(" ", "") for c in ws[1]]
+
+        def ensure_col(name: str) -> int:
+            key = name.lower()
+            if key in headers:
+                return headers.index(key) + 1
+            col = len(headers) + 1
+            ws.cell(row=1, column=col, value=name)
+            ws.cell(row=1, column=col)._style = ws.cell(row=1, column=1)._style  # copy header style
+            headers.append(key)
+            return col
+
+        uid_col = next((headers.index(n) + 1 for n in ("taguid", "uid", "rfid") if n in headers), None)
+        if uid_col is None:
+            return "No TagUID column in Excel"
+        status_col = ensure_col("Status")
+        time_col = ensure_col("StatusTime")
+        for r in range(2, ws.max_row + 1):
+            if normalize_uid(ws.cell(row=r, column=uid_col).value) == uid:
+                ws.cell(row=r, column=status_col, value=status.capitalize())
+                ws.cell(row=r, column=time_col, value=timestamp)
+                break
+        else:
+            return "Tag row not found in Excel"
+        # Save to a temp file then swap in, so a crash never leaves a half-written workbook.
+        tmp = EXCEL_PATH + ".tmp.xlsx"
+        wb.save(tmp)
+        os.replace(tmp, EXCEL_PATH)
+        _excel_mtime = None  # force reload on next read
+        return None
+    except PermissionError:
+        return "Excel file is locked (close it in Excel and the next update will be written)"
+    except Exception as e:  # keep the API working even if Excel can't be updated
+        return f"Could not update Excel: {e}"
 
 
 def append_log(row: dict) -> None:
@@ -126,10 +182,8 @@ def lookup_tag(uid):
             del _unknown_scans[20:]
             return jsonify(found=False, tag_uid=nuid,
                            error="Tag not assigned. Add it to residents.xlsx"), 404
-        last = _latest_status.get(nuid)
-    return jsonify(found=True, **person,
-                   last_status=last["status"] if last else None,
-                   last_status_time=last["timestamp"] if last else None)
+        last_status, last_time = latest_status(nuid, person)
+    return jsonify(found=True, **person, last_status=last_status, last_status_time=last_time)
 
 
 @app.post("/api/status")
@@ -156,7 +210,10 @@ def post_status():
         }
         append_log(row)
         _latest_status[nuid] = row
-    return jsonify(ok=True, **row)
+        excel_error = write_status_to_excel(nuid, status, row["timestamp"])
+        if excel_error:
+            app.logger.warning(excel_error)
+    return jsonify(ok=True, excel_updated=excel_error is None, excel_error=excel_error, **row)
 
 
 # ---------------------------------------------------------------- Dashboard
@@ -172,10 +229,8 @@ def dashboard_data():
         load_residents()
         beds = []
         for uid, p in sorted(_residents.items(), key=lambda kv: (kv[1]["room"], kv[1]["bed"])):
-            last = _latest_status.get(uid)
-            beds.append({**p,
-                         "status": last["status"] if last else None,
-                         "status_time": last["timestamp"] if last else None})
+            st, st_time = latest_status(uid, p)
+            beds.append({**p, "status": st, "status_time": st_time})
         unknown = list(_unknown_scans)
     return jsonify(beds=beds, log=read_recent_log(), unknown=unknown,
                    excel=os.path.basename(EXCEL_PATH))

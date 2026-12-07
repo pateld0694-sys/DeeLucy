@@ -28,9 +28,15 @@ Stop the server with `Ctrl+C`.
 
 ## Configure people and beds: `data/residents.xlsx`
 
-| TagUID | ResidentID | Name | Bed | Room | Ward | Notes |
-|---|---|---|---|---|---|---|
-| 04A1B2C3D4E5F6 | R001 | John Smith | A | 101 | North | Fall risk |
+| TagUID | ResidentID | Name | Bed | Room | Ward | Notes | Status | StatusTime |
+|---|---|---|---|---|---|---|---|---|
+| 04A1B2C3D4E5F6 | R001 | John Smith | A | 101 | North | Fall risk | Sleeping | 2026-12-07 21:25:36 |
+
+- **Status** and **StatusTime** are filled in by the web app every time a check is sent from the phone,
+  so the sheet always shows each person's latest status. If these columns are missing, the web app adds them.
+- **Close the file in Excel while the phone is sending checks.** The web app saves the workbook, so if
+  Excel has it open, Excel won't show the new values, and saving from Excel overwrites them. If the file
+  is locked, the check is still saved to the CSV log and the dashboard, and the server prints a warning.
 
 - **TagUID** is the tag's UID. Colons, spaces and upper/lower case don't matter.
 - To find a tag's UID, scan it with the app. Unassigned tags show up in the dashboard's **Unassigned tags scanned** panel, ready to copy into the sheet.
@@ -39,7 +45,7 @@ Stop the server with `Ctrl+C`.
 
 ## Status log: `data/status_log.csv`
 
-Each Awake / Sleeping / Tossing check is appended as one row: timestamp, tag, resident, bed, room, status and device.
+This is the full history. Each Awake / Sleeping / Tossing check is appended as one row: timestamp, tag, resident, bed, room, status and device.
 The file opens in Excel. The dashboard shows each bed's latest status and refreshes every 5 seconds.
 
 ## API (used by the Android app)
