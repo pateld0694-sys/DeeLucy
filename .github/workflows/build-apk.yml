@@ -3,6 +3,9 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "webapp/**"
+      - "**.md"
   workflow_dispatch:
 
 permissions:
@@ -42,5 +45,5 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest NfcTester.apk \
             --target "$GITHUB_SHA" \
-            --title "NFC Tester (build ${{ github.run_number }})" \
+            --title "Bed Check (build ${{ github.run_number }})" \
             --notes "Open this page on your phone and tap NfcTester.apk to download and install. Built from ${GITHUB_SHA::7}."

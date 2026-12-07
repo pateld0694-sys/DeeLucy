@@ -1,0 +1,3 @@
+data/status_log.csv
+.venv/
+__pycache__/

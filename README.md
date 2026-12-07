@@ -1,4 +1,20 @@
-# DeeLucy – NFC Tester
+# DeeLucy – Bed Check (NFC) POC
+
+Two parts:
+
+- **Android app (`app/`)**: scan a resident's NFC/RFID tag, look up their bed in the web app,
+  then tap **Awake**, **Sleeping** or **Tossing** to send the status back.
+- **Web app (`webapp/`)**: a local Python server on your Mac. It reads assignments from Excel,
+  logs status checks to CSV, and shows a live dashboard. See [webapp/README.md](webapp/README.md).
+
+## Using the app
+
+1. Start the web app on your Mac (`webapp/start-mac.sh`) and note the **Server URL for the phone**.
+2. Install the APK (steps below), open **Bed Check**, tap **Server** and enter that URL. Tap **Test** to check the connection.
+3. Scan a tag. The resident's name, room and bed appear. Tap a status, and it shows on the dashboard within 5 seconds.
+4. Tap **Show tag details** for technical NFC info (UID, ATQA/SAK, NDEF and so on).
+
+## Original NFC tester features
 
 A small Android app for checking the NFC reader on a phone, such as a Samsung Galaxy.
 Hold any NFC card or tag against the phone and the app shows:
@@ -17,7 +33,7 @@ Hold any NFC card or tag against the phone and the app shows:
 3. If Android asks, allow **Install unknown apps** for Chrome, go back, and tap **Install**.
    If Play Protect warns you, tap **More details → Install anyway**.
 4. Turn on NFC: **Settings → Connections → NFC and contactless payments**.
-5. Open **NFC Tester** and hold a tag against the **middle of the back** of the phone,
+5. Open **Bed Check** and hold a tag against the **middle of the back** of the phone,
    where Samsung puts the NFC antenna. Hold it still for about a second.
 
 Every push to `main` rebuilds the APK through GitHub Actions and replaces the `latest` release.
