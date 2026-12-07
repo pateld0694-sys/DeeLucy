@@ -127,7 +127,8 @@ def write_status_to_excel(uid: str, status: str, timestamp: str) -> str | None:
         for r in range(2, ws.max_row + 1):
             if normalize_uid(ws.cell(row=r, column=uid_col).value) == uid:
                 ws.cell(row=r, column=status_col, value=status.capitalize())
-                ws.cell(row=r, column=time_col, value=timestamp)
+                tcell = ws.cell(row=r, column=time_col, value=datetime.fromisoformat(timestamp))
+                tcell.number_format = "yyyy-mm-dd hh:mm:ss"  # real Excel date-time: sortable/filterable
                 break
         else:
             return "Tag row not found in Excel"
