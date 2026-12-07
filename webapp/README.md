@@ -32,7 +32,8 @@ Stop the server with `Ctrl+C`.
 |---|---|---|---|---|---|---|---|---|
 | 04A1B2C3D4E5F6 | R001 | John Smith | A | 101 | North | Fall risk | Sleeping | 2026-12-07 21:25:36 |
 
-- **Status** and **StatusTime** are filled in by the web app every time a check is sent from the phone,
+- **Status** and **StatusTime** are filled in by the web app every time a check is sent from the phone.
+  **StatusTime is the phone's local date and time of the check**, saved as a real Excel date-time,
   so the sheet always shows each person's latest status. If these columns are missing, the web app adds them.
 - **Close the file in Excel while the phone is sending checks.** The web app saves the workbook, so if
   Excel has it open, Excel won't show the new values, and saving from Excel overwrites them. If the file
@@ -45,7 +46,7 @@ Stop the server with `Ctrl+C`.
 
 ## Status log: `data/status_log.csv`
 
-This is the full history. Each Awake / Sleeping / Tossing check is appended as one row: timestamp, tag, resident, bed, room, status and device.
+This is the full history. Each Awake / Sleeping / Tossing check is appended as one row: timestamp (the phone's local time), tag, resident, bed, room, status, device, phone_tz (the phone's timezone) and received_at (the Mac's clock when the check arrived).
 The file opens in Excel. The dashboard shows each bed's latest status and refreshes every 5 seconds.
 
 ## API (used by the Android app)
@@ -54,7 +55,7 @@ The file opens in Excel. The dashboard shows each bed's latest status and refres
 |---|---|---|
 | GET | `/api/health` | connection test |
 | GET | `/api/tag/<uid>` | look up the person and bed for a tag; returns 404 if the tag isn't assigned |
-| POST | `/api/status` | body `{"tag_uid": "...", "status": "awake\|sleeping\|tossing", "device": "..."}` |
+| POST | `/api/status` | body `{"tag_uid": "...", "status": "awake\|sleeping\|tossing", "device": "...", "checked_at": "YYYY-MM-DD HH:MM:SS", "timezone": "..."}`. `checked_at` is the phone's local time; if missing, the server's time is used |
 | GET | `/api/dashboard` | data behind the dashboard |
 
 The API has no login and uses plain HTTP. It's meant for a trusted local network as a proof of concept, not for real patient data.

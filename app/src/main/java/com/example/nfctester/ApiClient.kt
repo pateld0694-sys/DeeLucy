@@ -64,12 +64,17 @@ class ApiClient(baseUrl: String, private val device: String) {
         LookupResult.Error("Unexpected error: ${e.message}")
     }
 
-    /** Returns null on success, otherwise an error message. */
-    fun sendStatus(uid: String, status: String): String? = try {
+    /**
+     * Returns null on success, otherwise an error message.
+     * [checkedAt] is the phone's local time, "yyyy-MM-dd HH:mm:ss"; [timezone] e.g. "America/New_York (-05:00)".
+     */
+    fun sendStatus(uid: String, status: String, checkedAt: String, timezone: String): String? = try {
         val payload = JSONObject()
             .put("tag_uid", uid)
             .put("status", status)
             .put("device", device)
+            .put("checked_at", checkedAt)
+            .put("timezone", timezone)
             .toString()
         val (code, body) = request("POST", "/api/status", payload)
         if (code == 200) null else (runCatching { JSONObject(body).optString("error") }.getOrNull() ?: "HTTP $code")

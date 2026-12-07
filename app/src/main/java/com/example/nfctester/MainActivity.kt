@@ -356,12 +356,16 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         setButtonsEnabled(false)
         resultView.text = "Sending ${opt.label}…"
         val client = ApiClient(serverUrl, device)
+        // Time of the check in the phone's own local timezone.
+        val now = Date()
+        val checkedAt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(now)
+        val timezone = "${java.util.TimeZone.getDefault().id} (${SimpleDateFormat("XXX", Locale.US).format(now)})"
         io.execute {
-            val error = client.sendStatus(a.tagUid, opt.key)
+            val error = client.sendStatus(a.tagUid, opt.key, checkedAt, timezone)
             runOnUiThread {
                 if (seq != scanSeq) return@runOnUiThread
                 if (error == null) {
-                    val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+                    val time = checkedAt
                     resultView.text = "✓ ${opt.label} recorded for ${a.name} at $time"
                     lastStatusView.text = "Last check: ${opt.label} at $time"
                     statusView.text = "Saved – scan the next tag"

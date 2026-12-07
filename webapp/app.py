@@ -3,7 +3,8 @@ Bed Check POC web app.
 
 - Reads tag → person/bed assignments from an Excel workbook (data/residents.xlsx).
 - Android app calls GET /api/tag/<uid> to look up who is assigned to a tag.
-- Android app calls POST /api/status to record Awake / Sleeping / Tossing.
+- Android app calls POST /api/status to record Awake / Sleeping / Tossing
+  (with the phone's local date/time of the check).
 - Each status update is written to the person's Status / StatusTime columns in
   residents.xlsx, and appended to data/status_log.csv as history. No database.
 
@@ -27,7 +28,9 @@ LOG_PATH = os.environ.get("STATUS_LOG_CSV", os.path.join(DATA_DIR, "status_log.c
 PORT = int(os.environ.get("PORT", "8000"))
 
 VALID_STATUSES = ("awake", "sleeping", "tossing")
-LOG_FIELDS = ["timestamp", "tag_uid", "resident_id", "name", "bed", "room", "status", "device"]
+# timestamp = the phone's local date/time of the check; received_at = server clock when it arrived
+LOG_FIELDS = ["timestamp", "tag_uid", "resident_id", "name", "bed", "room", "status", "device",
+              "phone_tz", "received_at"]
 
 app = Flask(__name__)
 lock = threading.Lock()
@@ -92,6 +95,14 @@ def load_latest_from_log() -> None:
             _latest_status[normalize_uid(row["tag_uid"])] = row
 
 
+def phone_time(value) -> str | None:
+    """Validates the phone's local time ('YYYY-MM-DD HH:MM:SS'); None if missing or malformed."""
+    try:
+        return datetime.strptime(str(value).strip(), "%Y-%m-%d %H:%M:%S").isoformat(sep=" ")
+    except (TypeError, ValueError):
+        return None
+
+
 def latest_status(uid: str, person: dict):
     """Newest of: the Status column in Excel, or an update held in memory (if Excel couldn't be written)."""
     excel = (person.get("status") or None, person.get("status_time") or "")
@@ -146,6 +157,12 @@ def write_status_to_excel(uid: str, status: str, timestamp: str) -> str | None:
 
 def append_log(row: dict) -> None:
     new_file = not os.path.exists(LOG_PATH)
+    if not new_file:
+        with open(LOG_PATH, newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f), [])
+        if header != LOG_FIELDS:  # log from an older version: keep it, start a new one
+            os.replace(LOG_PATH, LOG_PATH.replace(".csv", f"_old_{int(datetime.now().timestamp())}.csv"))
+            new_file = True
     with open(LOG_PATH, "a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if new_file:
@@ -199,8 +216,9 @@ def post_status():
         person = _residents.get(nuid)
         if person is None:
             return jsonify(ok=False, error="Tag not assigned"), 404
+        received_at = datetime.now().isoformat(sep=" ", timespec="seconds")
         row = {
-            "timestamp": datetime.now().isoformat(sep=" ", timespec="seconds"),
+            "timestamp": phone_time(data.get("checked_at")) or received_at,
             "tag_uid": nuid,
             "resident_id": person["resident_id"],
             "name": person["name"],
@@ -208,6 +226,8 @@ def post_status():
             "room": person["room"],
             "status": status,
             "device": str(data.get("device", ""))[:64],
+            "phone_tz": str(data.get("timezone", ""))[:40],
+            "received_at": received_at,
         }
         append_log(row)
         _latest_status[nuid] = row
